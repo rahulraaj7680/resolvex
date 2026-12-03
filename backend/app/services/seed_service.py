@@ -1,9 +1,10 @@
-"""Seeds initial campus departments, locations, categories, demo users, and sample issues."""
+"""Development-only database seeding helper. Strictly disabled in production."""
 
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models.domain import (
     Assignment,
@@ -22,14 +23,11 @@ from app.models.domain import (
 from app.services.issue_service import record_history, run_ai_analysis_for_issue
 
 
-def seed_database(db: Session) -> None:
-    """Idempotently populate reference data and realistic demo records."""
-    if db.scalar(select(User.id).limit(1)):
-        return
+def seed_reference_data(db: Session) -> dict[str, object]:
+    """Idempotently populate campus departments, locations, and categories."""
+    if db.scalar(select(Category.id).limit(1)):
+        return {}
 
-    now = datetime.now(timezone.utc)
-
-    # 1. Departments
     departments = [
         Department(name="Computer Science & Engineering", code="CSE", description="Academic computing labs and classrooms"),
         Department(name="Electrical & Electronics", code="EEE", description="Power systems and electrical labs"),
@@ -39,9 +37,6 @@ def seed_database(db: Session) -> None:
     db.add_all(departments)
     db.flush()
 
-    dept_by_code = {d.code: d for d in departments}
-
-    # 2. Locations
     locations = [
         Location(building="Academic Block A", floor="3rd Floor", room="Classroom 302", zone="North Campus"),
         Location(building="Academic Block A", floor="1st Floor", room="Physics Lab 104", zone="North Campus"),
@@ -53,7 +48,6 @@ def seed_database(db: Session) -> None:
     db.add_all(locations)
     db.flush()
 
-    # 3. Categories (aligned with AI corpus)
     categories = [
         Category(name="Electrical / Equipment", slug="electrical", description="Fans, lighting, sockets, projectors, lab power", default_sla_hours=24),
         Category(name="Plumbing & Water", slug="plumbing", description="Leaks, pipes, taps, washrooms, water coolers", default_sla_hours=18),
@@ -65,11 +59,31 @@ def seed_database(db: Session) -> None:
         Category(name="Safety & Security", slug="safety", description="Fire safety, CCTV, emergency exits, exposed hazards", default_sla_hours=6),
     ]
     db.add_all(categories)
-    db.flush()
-    cat_by_slug = {c.slug: c for c in categories}
+    db.commit()
+    return {"departments": departments, "locations": locations, "categories": categories}
 
-    # 4. Demo users across all 4 roles
-    demo_pw = hash_password("ResolveX@2026")
+
+def seed_database(db: Session, demo_password: str | None = None) -> None:
+    """Populate development/test sample users and issues. Never runs in production."""
+    settings = get_settings()
+    if settings.APP_ENV == "production":
+        raise RuntimeError("Demo seeding is forbidden when APP_ENV=production.")
+
+    seed_reference_data(db)
+    if db.scalar(select(User.id).limit(1)):
+        return
+
+    raw_password = demo_password or settings.DEMO_USER_PASSWORD
+    if not raw_password or len(raw_password) < 8:
+        raise ValueError("DEMO_USER_PASSWORD (>= 8 chars) must be set when SEED_DEMO_DATA=true.")
+
+    dept_by_code = {d.code: d for d in db.scalars(select(Department))}
+    locations = list(db.scalars(select(Location).order_by(Location.building, Location.room)))
+    cat_by_slug = {c.slug: c for c in db.scalars(select(Category))}
+
+    now = datetime.now(timezone.utc)
+    demo_pw = hash_password(raw_password)
+
     admin = User(
         email="admin@resolvex.edu",
         full_name="Dr. Priya Nair",
@@ -119,7 +133,6 @@ def seed_database(db: Session) -> None:
     db.add_all([admin, student, faculty, staff_elec, staff_plumb, staff_it])
     db.flush()
 
-    # 5. Realistic sample issues spanning lifecycle states
     sample_issues = [
         {
             "title": "Ceiling fan making loud rattling noise in Classroom 302",

@@ -1,14 +1,25 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheck } from "lucide-react";
+import { BellRing, ShieldCheck, Sparkles, Wrench } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../services/api";
 
-const DEMO_ACCOUNTS = [
-  { label: "Admin", email: "admin@resolvex.edu", desc: "Manage, assign & view analytics" },
-  { label: "Student", email: "student@resolvex.edu", desc: "Report & track issues" },
-  { label: "Faculty", email: "faculty@resolvex.edu", desc: "Report academic facility issues" },
-  { label: "Staff (Electrician)", email: "electrician@resolvex.edu", desc: "Resolve assigned tasks" },
+const HIGHLIGHTS = [
+  {
+    icon: Sparkles,
+    title: "AI Triage & Duplicate Detection",
+    desc: "Automatic category classification, explainable priority scoring, and similar-issue matching.",
+  },
+  {
+    icon: Wrench,
+    title: "Role-Based Maintenance Workflows",
+    desc: "Dedicated portals for Students, Faculty, Maintenance Staff, and Campus Administrators.",
+  },
+  {
+    icon: BellRing,
+    title: "Real-Time WebSocket Updates",
+    desc: "Instant alerts when complaints are assigned, updated, or resolved with audit logs.",
+  },
 ];
 
 export function LoginPage() {
@@ -50,18 +61,6 @@ export function LoginPage() {
     }
   };
 
-  const quickLogin = async (demoEmail: string) => {
-    setError(null);
-    setSubmitting(true);
-    try {
-      await login(demoEmail, "ResolveX@2026");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Quick sign-in failed.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 flex items-center justify-center p-4">
       <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-2 overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -78,30 +77,24 @@ export function LoginPage() {
               Smart Campus Issue Reporting &amp; Resolution Platform
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-slate-300">
-              Report infrastructure issues in seconds with AI-assisted categorization, duplicate
-              detection, real-time WebSocket updates, and transparent SLA tracking.
+              Centralized campus maintenance management with intelligent triage, transparent SLA
+              tracking, and real-time resolution updates.
             </p>
           </div>
 
-          <div className="mt-8 space-y-2.5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              One-Click Demo Access (Password: ResolveX@2026)
-            </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  disabled={submitting}
-                  onClick={() => quickLogin(acc.email)}
-                  className="rounded-lg border border-slate-700 bg-slate-800/80 p-2.5 text-left transition hover:border-blue-500 hover:bg-slate-800"
-                >
-                  <p className="text-xs font-semibold text-white">{acc.label}</p>
-                  <p className="text-[11px] text-slate-400">{acc.desc}</p>
-                </button>
-              ))}
-            </div>
-          </div>
+          <ul className="mt-8 space-y-4">
+            {HIGHLIGHTS.map(({ icon: Icon, title, desc }) => (
+              <li key={title} className="flex items-start gap-3">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-blue-400">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-white">{title}</p>
+                  <p className="text-xs leading-relaxed text-slate-400">{desc}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* Right Form Panel */}
@@ -211,7 +204,7 @@ export function LoginPage() {
                 spellCheck={false}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@resolvex.edu"
+                placeholder="you@campus.edu"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3.5 py-2.5"
               />
             </div>

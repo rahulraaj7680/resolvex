@@ -1,11 +1,12 @@
 """Domain logic for issue lifecycle transitions, audit logging, AI enrichment, and notifications."""
 
 from datetime import datetime, timezone
+import re
 from typing import Iterable
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.ws_manager import ws_manager
 from app.models.domain import (
@@ -99,22 +100,74 @@ async def dispatch_ws_notifications(notifications: list[Notification]) -> None:
                     "message": notif.message,
                     "kind": notif.kind,
                     "is_read": notif.is_read,
-                    "created_at": notif.created_at.isoformat() if notif.created_at else datetime.now(timezone.utc).isoformat(),
+                    "created_at": notif.created_at.isoformat()
+                    if notif.created_at
+                    else datetime.now(timezone.utc).isoformat(),
                 },
             },
         )
 
 
+def fetch_duplicate_candidates(
+    db: Session,
+    title: str,
+    description: str,
+    location_id: str | None = None,
+    exclude_issue_id: str | None = None,
+    limit: int = 100,
+) -> list[Issue]:
+    """Pre-filter active open issues in SQL (PostgreSQL FTS GIN or bounded token match) before TF-IDF."""
+    base = (
+        select(Issue)
+        .options(joinedload(Issue.location))
+        .where(
+            Issue.is_archived.is_(False),
+            Issue.status.notin_([IssueStatus.CLOSED, IssueStatus.REJECTED]),
+        )
+    )
+    if exclude_issue_id:
+        base = base.where(Issue.id != exclude_issue_id)
+
+    query_text = f"{title} {description}".strip()
+    dialect = db.bind.dialect.name if db.bind else "sqlite"
+
+    if dialect == "postgresql" and query_text:
+        ts_vec = func.to_tsvector(
+            "english",
+            func.coalesce(Issue.title, "") + " " + func.coalesce(Issue.description, ""),
+        )
+        ts_query = func.websearch_to_tsquery("english", query_text)
+        fts_filter = ts_vec.op("@@")(ts_query)
+        if location_id:
+            base = base.where(or_(fts_filter, Issue.location_id == location_id))
+        else:
+            base = base.where(fts_filter)
+    else:
+        tokens = [
+            tok
+            for tok in re.findall(r"[a-zA-Z0-9]{3,}", query_text.lower())
+            if tok not in {"the", "and", "for", "with", "this", "that", "from", "into", "not"}
+        ][:6]
+        if tokens:
+            token_filters = [
+                or_(Issue.title.ilike(f"%{tok}%"), Issue.description.ilike(f"%{tok}%"))
+                for tok in tokens
+            ]
+            if location_id:
+                token_filters.append(Issue.location_id == location_id)
+            base = base.where(or_(*token_filters))
+
+    return list(db.scalars(base.order_by(Issue.created_at.desc()).limit(limit)))
+
+
 def run_ai_analysis_for_issue(db: Session, issue: Issue) -> AIAnalysis:
     """Compute AI classification, duplicates, and priority recommendation for an issue."""
-    open_issues = list(
-        db.scalars(
-            select(Issue).where(
-                Issue.id != issue.id,
-                Issue.is_archived.is_(False),
-                Issue.status.notin_([IssueStatus.CLOSED, IssueStatus.REJECTED]),
-            )
-        )
+    open_issues = fetch_duplicate_candidates(
+        db,
+        issue.title,
+        issue.description,
+        location_id=issue.location_id,
+        exclude_issue_id=issue.id,
     )
     classification = ai_engine.classify_issue(issue.title, issue.description)
     duplicates = ai_engine.find_duplicates(

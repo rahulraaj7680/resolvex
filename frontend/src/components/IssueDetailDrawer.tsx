@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { api, resolveBackendUrl } from "../services/api";
+import { api, openAuthenticatedAttachment } from "../services/api";
 import type { IssuePriority, IssueStatus } from "../types";
 import { PriorityBadge } from "./PriorityBadge";
 import { StatusBadge } from "./StatusBadge";
@@ -260,14 +260,17 @@ export function IssueDetailDrawer({ issueId, onClose }: Props) {
                           key={att.id}
                           className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs"
                         >
-                          <a
-                            href={resolveBackendUrl(att.url)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="truncate font-medium text-blue-600 hover:underline"
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openAuthenticatedAttachment(att.url, att.filename).catch((err: Error) =>
+                                setActionError(err.message)
+                              )
+                            }
+                            className="truncate text-left font-medium text-blue-600 hover:underline"
                           >
                             {att.filename}
-                          </a>
+                          </button>
                           {att.is_resolution_evidence && (
                             <span className="ml-2 shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                               Evidence

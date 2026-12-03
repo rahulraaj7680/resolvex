@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -45,6 +46,7 @@ from app.services.issue_service import (
     run_ai_analysis_for_issue,
     validate_status_transition,
 )
+from app.services.storage_service import get_storage_backend
 
 router = APIRouter(prefix="/issues", tags=["Issues"])
 
@@ -109,7 +111,7 @@ def _serialize_issue_detail(issue: Issue, viewer: User) -> IssueDetailRead:
             content_type=a.content_type,
             size_bytes=a.size_bytes,
             is_resolution_evidence=a.is_resolution_evidence,
-            url=f"/uploads/{Path(a.stored_path).name}",
+            url=f"/api/v1/issues/{issue.id}/attachments/{a.id}",
             created_at=a.created_at,
         )
         for a in issue.attachments
@@ -592,18 +594,16 @@ async def upload_attachment(
             detail=f"File exceeds {settings.MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit.",
         )
 
-    upload_dir = Path(settings.UPLOAD_DIR)
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    stored_name = f"{uuid.uuid4().hex}{ext}"
-    stored_path = upload_dir / stored_name
-    stored_path.write_bytes(content)
+    storage_key = f"issues/{issue.id}/{uuid.uuid4().hex}{ext}"
+    storage = get_storage_backend()
+    storage.put_bytes(storage_key, content, file.content_type or "application/octet-stream")
 
     evidence_flag = is_resolution_evidence and current_user.role in (UserRole.STAFF, UserRole.ADMIN)
     attachment = Attachment(
         issue_id=issue.id,
         uploaded_by_id=current_user.id,
         filename=orig_name,
-        stored_path=str(stored_path),
+        stored_path=storage_key,
         content_type=file.content_type or "application/octet-stream",
         size_bytes=len(content),
         is_resolution_evidence=evidence_flag,
@@ -625,6 +625,41 @@ async def upload_attachment(
         content_type=attachment.content_type,
         size_bytes=attachment.size_bytes,
         is_resolution_evidence=attachment.is_resolution_evidence,
-        url=f"/uploads/{stored_name}",
+        url=f"/api/v1/issues/{issue.id}/attachments/{attachment.id}",
         created_at=attachment.created_at,
+    )
+
+
+@router.get("/{issue_id}/attachments/{attachment_id}")
+def download_attachment(
+    issue_id: str,
+    attachment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    issue = _load_issue_or_404(db, issue_id)
+    _ensure_issue_access(issue, current_user)
+
+    attachment = db.get(Attachment, attachment_id)
+    if not attachment or attachment.issue_id != issue.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found.")
+
+    storage = get_storage_backend()
+    presigned = storage.get_presigned_url(attachment.stored_path)
+    if presigned:
+        return RedirectResponse(url=presigned, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+
+    try:
+        data = storage.get_bytes(attachment.stored_path)
+    except FileNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stored file not found.")
+
+    safe_name = Path(attachment.filename).name.replace('"', "")
+    return Response(
+        content=data,
+        media_type=attachment.content_type,
+        headers={
+            "Content-Disposition": f'inline; filename="{safe_name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )

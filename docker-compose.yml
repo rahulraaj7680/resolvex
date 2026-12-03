@@ -23,11 +23,13 @@ services:
   backend:
     build: ./backend
     environment:
+      APP_ENV: development
+      DEBUG: "false"
       DATABASE_URL: postgresql+psycopg://resolvex:resolvex_dev_password@postgres:5432/resolvex
       REDIS_URL: redis://redis:6379/0
-      JWT_SECRET_KEY: change-this-in-production-to-a-long-random-secret
+      JWT_SECRET_KEY: local-docker-dev-secret-change-in-production-32bytes
       CORS_ORIGINS: http://localhost:5173,http://localhost:3000
-      SEED_DEMO_DATA: "true"
+      SEED_DEMO_DATA: "false"
     ports:
       - "8000:8000"
     depends_on:

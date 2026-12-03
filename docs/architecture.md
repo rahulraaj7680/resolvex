@@ -3,10 +3,11 @@
 ## System Overview
 
 - **Frontend:** React 18 + TypeScript + Vite + Tailwind CSS + TanStack Query + Recharts
-- **Backend:** FastAPI + SQLAlchemy 2.0 + Alembic + PyJWT + Argon2 (`pwdlib`) + WebSockets
-- **AI Engine:** Scikit-learn TF-IDF + Multinomial Naive Bayes classifier, cosine-similarity duplicate detector, and explainable multi-factor priority scoring engine (`app/services/ai_service.py`)
+- **Backend:** FastAPI + SQLAlchemy 2.0 + Explicit Alembic Migrations (`scripts/prestart.py`) + PyJWT + Argon2 (`pwdlib`) + WebSockets
+- **AI Engine:** Scikit-learn TF-IDF + Multinomial Naive Bayes classifier, SQL/PostgreSQL Full-Text Search (`GIN to_tsvector` index) candidate pre-filtering + TF-IDF cosine-similarity duplicate detector, and explainable multi-factor priority scoring (`app/services/ai_service.py`, `app/services/issue_service.py`). For multi-million-row campuses, upgrade `fetch_duplicate_candidates` to `pgvector` embeddings.
+- **File Storage:** Pluggable `StorageBackend` (`app/services/storage_service.py`) supporting S3-compatible object storage (Railway Buckets / AWS S3 / Cloudflare R2 via `STORAGE_BACKEND=s3`) and authenticated RBAC download endpoints (`/api/v1/issues/{id}/attachments/{attachment_id}`).
 - **Background Tasks:** Celery worker (`app/tasks/celery_app.py`) backed by Redis, with inline API execution fallback for local development
-- **Database:** PostgreSQL in Docker/production (`psycopg`), SQLite zero-config default for local development
+- **Database:** PostgreSQL in production (`psycopg`), SQLite default for local development
 
 ## Database Tables (11 Core Entities)
 

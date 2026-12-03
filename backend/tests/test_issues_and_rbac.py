@@ -69,7 +69,16 @@ def test_full_issue_lifecycle_and_rbac(test_app):
         data={"is_resolution_evidence": "true"},
     )
     assert upload_resp.status_code == 201
-    assert upload_resp.json()["is_resolution_evidence"] is True
+    att = upload_resp.json()
+    assert att["is_resolution_evidence"] is True
+    assert att["url"] == f"/api/v1/issues/{issue_id}/attachments/{att['id']}"
+
+    # Authenticated RBAC on attachment downloads
+    assert test_app.get(att["url"]).status_code == 401
+    assert test_app.get(att["url"], headers=faculty_h).status_code == 403
+    dl_resp = test_app.get(att["url"], headers=student_h)
+    assert dl_resp.status_code == 200
+    assert dl_resp.content == b"\x89PNG\r\n\x1a\nfakeimagebytes"
 
     res_resp = test_app.patch(
         f"/api/v1/issues/{issue_id}",
