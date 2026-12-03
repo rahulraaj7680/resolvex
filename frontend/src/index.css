@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@layer base {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    font: inherit;
+    font-size: max(1rem, 1em);
+  }
+
+  :focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  input:user-invalid,
+  textarea:user-invalid,
+  select:user-invalid {
+    border-color: #dc2626;
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgb(15 23 42 / 0.55);
+    backdrop-filter: blur(4px);
+  }
+}
